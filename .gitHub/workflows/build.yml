@@ -1,0 +1,55 @@
+name: Build APK and Release
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          ZIP=$(ls *.zip | head -n1)
+          echo "Using $ZIP"
+          mkdir -p src
+          unzip -q -o "$ZIP" -d src
+          ROOT=$(dirname "$(find src -name settings.gradle.kts | head -n1)")
+          echo "Project root: $ROOT"
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Build debug APK
+        working-directory: ${{ env.ROOT }}
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: |
+          APK=$(find "$ROOT" -path "*outputs/apk/debug/*.apk" | head -n1)
+          cp "$APK" "CallRec-v1.0.${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: callrec-apk
+          path: CallRec-v1.0.${{ github.run_number }}.apk
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: CallRec v1.0.${{ github.run_number }}
+          files: CallRec-v1.0.${{ github.run_number }}.apk
+          generate_release_notes: true
